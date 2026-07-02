@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Hisob">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Hisob-zametka</title>
+<style>
+  :root{
+    --bg:#000000;--ink:#F3F2EE;--op:#8A8A8E;--gold:#E3B24A;--hint:#4A4A4E;--line:#161616;
+    --key:#2A2A2C;--key-fn:#3A3A3C;--key-num:#1E1E20;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;}
+  html,body{height:100%;overflow:hidden;}
+  body{
+    background:var(--bg);color:var(--ink);
+    font-family:ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);
+  }
+  header{display:flex;align-items:center;justify-content:space-between;padding:12px 18px 4px;flex:0 0 auto;}
+  .title{font-size:15px;font-weight:600;color:var(--op);letter-spacing:.2px;}
+  .clear{font-size:14px;font-weight:600;color:var(--gold);background:transparent;border:none;cursor:pointer;padding:8px 12px;border-radius:20px;}
+  .clear:active{background:#1c1c1c;}
+
+  .note{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;padding:8px 20px 24px;-webkit-overflow-scrolling:touch;}
+  .row{display:flex;align-items:baseline;flex-wrap:wrap;padding:6px 0;min-height:42px;line-height:1.25;}
+  .expr{background:transparent;border:none;outline:none;color:var(--ink);font:inherit;font-size:26px;font-weight:600;letter-spacing:-.5px;padding:0;min-width:6px;max-width:100%;caret-color:var(--gold);-webkit-user-select:text;user-select:text;}
+  .expr::placeholder{color:var(--hint);font-weight:500;}
+  .res{font-size:26px;font-weight:700;color:var(--gold);letter-spacing:-.5px;white-space:nowrap;margin-left:2px;}
+  .res .eq{color:var(--op);font-weight:500;margin:0 8px 0 6px;}
+  .row.empty .res{display:none;}
+
+  .total{flex:0 0 auto;border-top:1px solid var(--line);padding:10px 20px;display:flex;align-items:baseline;justify-content:space-between;}
+  .total.hidden{visibility:hidden;height:0;padding:0;border:none;}
+  .total .lbl{font-size:13px;font-weight:600;color:var(--op);text-transform:uppercase;letter-spacing:1.5px;}
+  .total .val{font-size:22px;font-weight:800;color:var(--gold);letter-spacing:-.5px;}
+
+  .pad{flex:0 0 auto;background:#0A0A0A;padding:8px 8px calc(8px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+  .k{border:none;border-radius:16px;background:var(--key-num);color:var(--ink);font-family:inherit;font-size:26px;font-weight:600;height:58px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:filter .08s,transform .08s;}
+  .k:active{filter:brightness(1.6);transform:scale(.96);}
+  .k.fn{background:var(--key-fn);color:var(--op);font-size:22px;font-weight:700;}
+  .k.op{background:var(--key);color:var(--gold);font-weight:700;}
+  .k.enter{background:var(--gold);color:#0A0A0A;font-weight:800;}
+
+  #measure{position:absolute;visibility:hidden;white-space:pre;left:-9999px;top:-9999px;}
+</style>
+</head>
+<body>
+  <header>
+    <span class="title">Hisob-zametka</span>
+    <button class="clear" id="clearBtn">Tozalash</button>
+  </header>
+
+  <div class="note" id="note"></div>
+
+  <div class="total hidden" id="total">
+    <span class="lbl">Jami</span>
+    <span class="val" id="totalVal">0</span>
+  </div>
+
+  <div class="pad" id="pad">
+    <button class="k fn" data-k="clear">C</button>
+    <button class="k fn" data-k="paren">( )</button>
+    <button class="k fn" data-k="%">%</button>
+    <button class="k fn" data-k="del">⌫</button>
+    <button class="k" data-k="7">7</button>
+    <button class="k" data-k="8">8</button>
+    <button class="k" data-k="9">9</button>
+    <button class="k op" data-k="÷">÷</button>
+    <button class="k" data-k="4">4</button>
+    <button class="k" data-k="5">5</button>
+    <button class="k" data-k="6">6</button>
+    <button class="k op" data-k="×">×</button>
+    <button class="k" data-k="1">1</button>
+    <button class="k" data-k="2">2</button>
+    <button class="k" data-k="3">3</button>
+    <button class="k op" data-k="−">−</button>
+    <button class="k" data-k="0">0</button>
+    <button class="k" data-k=".">.</button>
+    <button class="k enter" data-k="enter">⏎</button>
+    <button class="k op" data-k="+">+</button>
+  </div>
+
+  <span id="measure"></span>
+
+<script>
+(() => {
+  const note=document.getElementById('note');
+  const measure=document.getElementById('measure');
+  const totalBox=document.getElementById('total');
+  const totalVal=document.getElementById('totalVal');
+  const pad=document.getElementById('pad');
+  let active=null;
+
+  const NBSP='\u202F';
+  function fmt(n){
+    if(!isFinite(n))return '∞';
+    n=Math.round(n*1e10)/1e10;
+    const neg=n<0;n=Math.abs(n);
+    let [int,dec]=n.toString().split('.');
+    int=int.replace(/\B(?=(\d{3})+(?!\d))/g,NBSP);
+    return (neg?'−':'')+(dec?int+','+dec:int);
+  }
+
+  function tokenize(s){
+    s=s.replace(/×/g,'*').replace(/÷/g,'/').replace(/[−–—]/g,'-').replace(/,/g,'.').replace(/\s+/g,'');
+    const t=[];let i=0;
+    while(i<s.length){
+      const c=s[i];
+      if(/[0-9.]/.test(c)){let num='';while(i<s.length&&/[0-9.]/.test(s[i]))num+=s[i++];t.push({t:'num',v:parseFloat(num)});}
+      else if('+-*/^()%'.includes(c)){t.push({t:'op',v:c});i++;}
+      else return null;
+    }
+    return t;
+  }
+  function evaluate(tk){
+    let p=0;const peek=()=>tk[p],eat=()=>tk[p++];
+    function E(){let v=T();while(peek()&&(peek().v==='+'||peek().v==='-')){const o=eat().v,r=T();v=o==='+'?v+r:v-r;}return v;}
+    function T(){let v=F();while(peek()&&(peek().v==='*'||peek().v==='/')){const o=eat().v,r=F();v=o==='*'?v*r:v/r;}return v;}
+    function F(){let v=U();if(peek()&&peek().v==='^'){eat();v=Math.pow(v,F());}return v;}
+    function U(){if(peek()&&(peek().v==='-'||peek().v==='+')){const o=eat().v,v=U();return o==='-'?-v:v;}return P();}
+    function P(){let v=PR();while(peek()&&peek().v==='%'){eat();v=v/100;}return v;}
+    function PR(){const t=peek();if(!t)throw 0;if(t.t==='num'){eat();return t.v;}if(t.v==='('){eat();const v=E();if(!peek()||peek().v!==')')throw 0;eat();return v;}throw 0;}
+    const val=E();if(p!==tk.length)throw 0;return val;
+  }
+  function compute(text){
+    const raw=text.trim();if(!raw)return null;
+    if(!/[+\-*/×÷^%]/.test(raw))return null;
+    const tk=tokenize(raw);if(!tk||!tk.length)return null;
+    try{const v=evaluate(tk);return(typeof v==='number'&&!isNaN(v))?v:null;}catch(e){return null;}
+  }
+
+  function autosize(inp){
+    const cs=getComputedStyle(inp);
+    measure.style.font=cs.font;measure.style.letterSpacing=cs.letterSpacing;
+    measure.textContent=inp.value||inp.placeholder||'';
+    inp.style.width=(measure.offsetWidth+4)+'px';
+  }
+  function makeRow(value=''){
+    const row=document.createElement('div');row.className='row empty';
+    const inp=document.createElement('input');
+    inp.className='expr';inp.type='text';inp.value=value;
+    inp.inputMode='none';inp.autocomplete='off';inp.autocapitalize='off';inp.spellcheck=false;
+    inp.setAttribute('readonly','readonly');
+    if(!note.children.length) inp.placeholder='Tugmalardan hisob yozing';
+    const res=document.createElement('span');res.className='res';
+    row.appendChild(inp);row.appendChild(res);
+    row._input=inp;row._res=res;
+    inp.addEventListener('focus',()=>{active=inp;});
+    inp.addEventListener('pointerup',()=>{active=inp;});
+    return row;
+  }
+  function render(row){
+    const inp=row._input,res=row._res;autosize(inp);
+    const v=compute(inp.value);
+    if(v===null){res.innerHTML='';row.classList.add('empty');delete row.dataset.val;}
+    else{res.innerHTML='<span class="eq">=</span>'+fmt(v);row.classList.remove('empty');row.dataset.val=v;}
+  }
+  function recalcTotal(){
+    let sum=0,count=0;
+    for(const r of note.children){if(r.dataset.val!==undefined){sum+=parseFloat(r.dataset.val);count++;}}
+    if(count>=2){totalBox.classList.remove('hidden');totalVal.textContent=fmt(sum);}
+    else totalBox.classList.add('hidden');
+  }
+  function ensureActive(){
+    if(active&&document.body.contains(active))return active;
+    const last=note.lastElementChild;active=last?last._input:null;
+    if(active)active.focus();
+    return active;
+  }
+  function insertText(txt){
+    const inp=ensureActive();if(!inp)return;
+    let s=inp.selectionStart,e=inp.selectionEnd;
+    if(s===null){s=e=inp.value.length;}
+    inp.value=inp.value.slice(0,s)+txt+inp.value.slice(e);
+    const pos=s+txt.length;inp.setSelectionRange(pos,pos);
+    render(inp.parentNode);recalcTotal();
+  }
+  function del(){
+    const inp=ensureActive();if(!inp)return;
+    let s=inp.selectionStart,e=inp.selectionEnd;
+    if(s===null){s=e=inp.value.length;}
+    if(s===e){if(s>0){inp.value=inp.value.slice(0,s-1)+inp.value.slice(e);s--;}}
+    else{inp.value=inp.value.slice(0,s)+inp.value.slice(e);}
+    inp.setSelectionRange(s,s);
+    render(inp.parentNode);recalcTotal();
+  }
+  function paren(){
+    const inp=ensureActive();if(!inp)return;
+    const opens=(inp.value.match(/\(/g)||[]).length,closes=(inp.value.match(/\)/g)||[]).length;
+    insertText(opens>closes?')':'(');
+  }
+  function newLine(){
+    const inp=ensureActive();const row=inp?inp.parentNode:null;
+    const nr=makeRow();
+    if(row&&row.nextSibling)note.insertBefore(nr,row.nextSibling);else note.appendChild(nr);
+    nr._input.focus();active=nr._input;render(nr);
+    nr._input.scrollIntoView({block:'nearest'});
+  }
+  function clearAll(){
+    note.innerHTML='';const r=makeRow();note.appendChild(r);render(r);
+    recalcTotal();r._input.focus();active=r._input;
+  }
+
+  pad.addEventListener('pointerdown',(e)=>{
+    const btn=e.target.closest('.k');if(!btn)return;
+    e.preventDefault();
+    const k=btn.dataset.k;
+    if(k==='del')del();
+    else if(k==='clear')clearAll();
+    else if(k==='paren')paren();
+    else if(k==='enter')newLine();
+    else insertText(k);
+  });
+  document.getElementById('clearBtn').addEventListener('click',clearAll);
+  note.addEventListener('pointerdown',(e)=>{if(e.target===note){const last=note.lastElementChild;if(last){last._input.focus();active=last._input;}}});
+
+  ['4×169','399×6','599×3','199×8'].forEach(v=>{const r=makeRow(v);note.appendChild(r);render(r);});
+  recalcTotal();
+  active=note.firstElementChild._input;
+
+  if('serviceWorker' in navigator){
+    window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+  }
+})();
+</script>
+</body>
+</html>
